@@ -1,0 +1,406 @@
+<?php
+// ============================================================
+//  ARAMS — TDPP Faculty Analytics (mirrors Admin analytics)
+//  Faculty-scoped: same charts as admin but for own faculty
+// ============================================================
+$pageTitle  = 'Faculty Analytics';
+$activePage = 'analytics';
+require_once __DIR__ . '/../../includes/header.php';
+
+$db = getDB();
+
+// Resolve TDPP faculty
+$tdpp = $db->prepare("SELECT t.*, f.faculty_code, f.faculty_name FROM Tbl_TDPP t JOIN Tbl_Faculty f ON f.faculty_id=t.faculty_id WHERE t.user_id=?");
+$tdpp->execute([$_SESSION['user_id']]);
+$tdpp  = $tdpp->fetch();
+$facId = $tdpp['faculty_id'];
+
+// ── KPI totals (faculty-scoped via vw_lecturer_kpi join) ──
+$kpiRow = $db->prepare(
+    "SELECT SUM(k.total_publications) AS pubs, SUM(k.total_grants) AS grants,
+            AVG(k.current_hindex) AS hindex, SUM(k.total_citations) AS citations
+     FROM vw_lecturer_kpi k
+     JOIN Tbl_Lecturer l ON l.lecturer_id = k.lecturer_id
+     WHERE l.faculty_id = ?"
+);
+$kpiRow->execute([$facId]); $kpiRow = $kpiRow->fetch();
+
+$pubTrend = $db->prepare(
+    "SELECT p.pub_year AS yr, COUNT(*) AS cnt
+     FROM Tbl_Publication p
+     JOIN Tbl_Research_Data rd ON p.data_id=rd.data_id
+     JOIN Tbl_Lecturer l ON l.lecturer_id=rd.lecturer_id
+     WHERE rd.status='Approved' AND l.faculty_id=? AND p.pub_year >= YEAR(NOW())-5
+     GROUP BY p.pub_year ORDER BY p.pub_year"
+);
+$pubTrend->execute([$facId]); $pubTrend = $pubTrend->fetchAll();
+
+$quartileDist = $db->prepare(
+    "SELECT quartile, COUNT(*) AS cnt FROM Tbl_Publication p
+     JOIN Tbl_Research_Data rd ON p.data_id=rd.data_id
+     JOIN Tbl_Lecturer l ON l.lecturer_id=rd.lecturer_id
+     WHERE rd.status='Approved' AND l.faculty_id=? GROUP BY quartile"
+);
+$quartileDist->execute([$facId]); $quartileDist = $quartileDist->fetchAll();
+
+$pubTypes = $db->prepare(
+    "SELECT pub_type, COUNT(*) AS cnt FROM Tbl_Publication p
+     JOIN Tbl_Research_Data rd ON p.data_id=rd.data_id
+     JOIN Tbl_Lecturer l ON l.lecturer_id=rd.lecturer_id
+     WHERE rd.status='Approved' AND l.faculty_id=? GROUP BY pub_type ORDER BY cnt DESC"
+);
+$pubTypes->execute([$facId]); $pubTypes = $pubTypes->fetchAll();
+
+$grantCats = $db->prepare(
+    "SELECT grant_category, COUNT(*) AS cnt FROM Tbl_Grant g
+     JOIN Tbl_Research_Data rd ON g.data_id=rd.data_id
+     JOIN Tbl_Lecturer l ON l.lecturer_id=rd.lecturer_id
+     WHERE rd.status='Approved' AND l.faculty_id=? GROUP BY grant_category ORDER BY cnt DESC"
+);
+$grantCats->execute([$facId]); $grantCats = $grantCats->fetchAll();
+
+$grantRoles = $db->prepare(
+    "SELECT role, COUNT(*) AS cnt FROM Tbl_Grant g
+     JOIN Tbl_Research_Data rd ON g.data_id=rd.data_id
+     JOIN Tbl_Lecturer l ON l.lecturer_id=rd.lecturer_id
+     WHERE rd.status='Approved' AND l.faculty_id=? GROUP BY role ORDER BY cnt DESC"
+);
+$grantRoles->execute([$facId]); $grantRoles = $grantRoles->fetchAll();
+
+// ── KPI task completion by lecturer (TDPP-specific) ──────
+$kpiByLec = $db->prepare(
+    "SELECT l.full_name,
+        COUNT(kt.task_id) AS total,
+        SUM(CASE WHEN kt.status IN ('Completed','Completed (Late)') THEN 1 ELSE 0 END) AS done
+     FROM Tbl_Lecturer l
+     LEFT JOIN Tbl_KPI_Task kt ON kt.lecturer_id=l.lecturer_id
+     WHERE l.faculty_id=?
+     GROUP BY l.lecturer_id HAVING total > 0
+     ORDER BY done DESC"
+);
+$kpiByLec->execute([$facId]); $kpiByLec = $kpiByLec->fetchAll();
+
+// ── Pre-calculate percentages ────────────────────────────
+$qMap    = array_column($quartileDist, 'cnt', 'quartile');
+$pubMax  = max(array_column($pubTrend, 'cnt') ?: [1]);
+$typeMax = max(array_column($pubTypes, 'cnt') ?: [1]);
+
+$barPcts = [];
+foreach ($pubTrend as $r) $barPcts[] = round(($r['cnt'] / $pubMax) * 100);
+$typePcts = [];
+foreach ($pubTypes as $r) $typePcts[] = round(($r['cnt'] / $typeMax) * 100);
+
+$pubTypeColors  = ['#0B3C5D','#1B998B','#3b82f6','#8b5cf6','#f59e0b','#ef4444','#22c55e','#ec4899'];
+$grantCatColors = ['#0B3C5D','#1B998B','#3b82f6','#f59e0b','#8b5cf6','#ef4444','#22c55e'];
+$grantRoleColors= ['#0B3C5D','#1B998B','#f59e0b'];
+?>
+
+<!-- Page Header -->
+<div class="page-header-row">
+    <div class="page-header" style="margin:0">
+        <h1><?= htmlspecialchars($tdpp['faculty_name']) ?> — Analytics</h1>
+        <p>Faculty-wide research performance metrics (<?= htmlspecialchars($tdpp['faculty_code']) ?>)</p>
+    </div>
+    <button class="btn btn-primary" onclick="window.print()">
+        <i class="fas fa-download"></i> Export Report
+    </button>
+</div>
+
+<!-- KPI Cards -->
+<div class="kpi-grid">
+    <div class="kpi-card bg-blue">
+        <i class="fas fa-file-alt"></i>
+        <div class="kpi-val"><?= number_format((int)($kpiRow['pubs'] ?? 0)) ?></div>
+        <div class="kpi-label">Total Publications</div>
+    </div>
+    <div class="kpi-card bg-purple">
+        <i class="fas fa-trophy"></i>
+        <div class="kpi-val"><?= number_format((int)($kpiRow['grants'] ?? 0)) ?></div>
+        <div class="kpi-label">Total Grants</div>
+    </div>
+    <div class="kpi-card bg-teal">
+        <i class="fas fa-chart-line"></i>
+        <div class="kpi-val"><?= number_format((float)($kpiRow['hindex'] ?? 0), 1) ?></div>
+        <div class="kpi-label">Average H-Index</div>
+    </div>
+    <div class="kpi-card bg-green">
+        <i class="fas fa-quote-left"></i>
+        <div class="kpi-val"><?= number_format((int)($kpiRow['citations'] ?? 0)) ?></div>
+        <div class="kpi-label">Total Citations</div>
+    </div>
+</div>
+
+<!-- Row 1: Trend + Quartile -->
+<div class="grid-2" style="margin-bottom:1rem">
+    <div class="card">
+        <div class="card-title"><i class="fas fa-chart-bar" style="color:var(--blue)"></i> Publications by Year</div>
+        <?php if (empty($pubTrend)): ?>
+        <p style="color:var(--muted);font-size:13px;text-align:center;padding:2rem 0">No approved publications yet.</p>
+        <?php else: ?>
+        <div class="bar-chart" style="height:160px">
+            <?php foreach ($pubTrend as $i => $row):
+                $barStyle = 'height:' . $barPcts[$i] . '%;background:linear-gradient(0deg,var(--blue),var(--blue-light))';
+            ?>
+            <div class="bar-col" style="cursor:pointer" onclick="drillDown('year', '<?= $row['yr'] ?>')" title="Click to view <?= $row['yr'] ?> publications">
+                <div class="bar-val"><?= $row['cnt'] ?></div>
+                <div class="bar" style="<?= $barStyle ?>"></div>
+                <div class="bar-label"><?= $row['yr'] ?></div>
+            </div>
+            <?php endforeach; ?>
+        </div>
+        <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:6px">Approved publications per year</div>
+        <?php endif; ?>
+    </div>
+    <div class="card">
+        <div class="card-title"><i class="fas fa-chart-pie" style="color:var(--teal)"></i> Quartile Distribution</div>
+        <div id="quartileDonut"></div>
+    </div>
+</div>
+
+<!-- Row 2: Publication Type + Grant Category -->
+<div class="grid-2" style="margin-bottom:1rem">
+    <div class="card">
+        <div class="card-title">
+            <i class="fas fa-chart-pie" style="color:#3b82f6"></i> Publication Types
+            <span style="font-size:11px;color:var(--muted);font-weight:400;margin-left:4px">(<?= array_sum(array_column($pubTypes,'cnt')) ?> total)</span>
+        </div>
+        <?php if (empty($pubTypes)): ?>
+        <p style="color:var(--muted);font-size:13px;text-align:center;padding:2rem 0">No data yet.</p>
+        <?php else: ?><div id="pubTypeDonut"></div><?php endif; ?>
+    </div>
+    <div class="card">
+        <div class="card-title">
+            <i class="fas fa-chart-pie" style="color:#8b5cf6"></i> Grant Categories
+            <span style="font-size:11px;color:var(--muted);font-weight:400;margin-left:4px">(<?= array_sum(array_column($grantCats,'cnt')) ?> total)</span>
+        </div>
+        <?php if (empty($grantCats)): ?>
+        <p style="color:var(--muted);font-size:13px;text-align:center;padding:2rem 0">No data yet.</p>
+        <?php else: ?><div id="grantCatDonut"></div><?php endif; ?>
+    </div>
+</div>
+
+<!-- Row 3: Publication Breakdown + Grant by Role -->
+<div class="grid-2" style="margin-bottom:1rem">
+    <div class="card">
+        <div class="card-title"><i class="fas fa-layer-group" style="color:var(--blue)"></i> Publication Breakdown</div>
+        <?php if (empty($pubTypes)): ?>
+        <p style="color:var(--muted);font-size:13px">No data yet.</p>
+        <?php else: foreach ($pubTypes as $i => $pt):
+            $widthStyle = 'width:' . $typePcts[$i] . '%';
+            $col = $pubTypeColors[$i % count($pubTypeColors)];
+        ?>
+        <div style="margin-bottom:.75rem;cursor:pointer" onclick="drillDown('pubtype', '<?= addslashes($pt['pub_type']) ?>')" title="Click to view records">
+            <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px">
+                <div style="display:flex;align-items:center;gap:7px">
+                    <div style="width:10px;height:10px;border-radius:50%;background:<?= $col ?>;flex-shrink:0"></div>
+                    <span><?= htmlspecialchars($pt['pub_type']) ?></span>
+                </div>
+                <strong><?= $pt['cnt'] ?></strong>
+            </div>
+            <div style="height:7px;background:var(--grey-mid);border-radius:4px;overflow:hidden">
+                <div style="<?= $widthStyle ?>;height:100%;border-radius:4px;background:<?= $col ?>"></div>
+            </div>
+        </div>
+        <?php endforeach; endif; ?>
+    </div>
+    <div class="card">
+        <div class="card-title"><i class="fas fa-user-tag" style="color:#8b5cf6"></i> Grant by Role (PI / Co-I / Member)</div>
+        <?php if (empty($grantRoles)): ?>
+        <p style="color:var(--muted);font-size:13px">No data yet.</p>
+        <?php else: ?>
+        <div id="grantRoleDonut" style="margin-bottom:1rem"></div>
+        <?php
+        $totalGrants = array_sum(array_column($grantRoles,'cnt')) ?: 1;
+        foreach ($grantRoles as $i => $gr):
+            $col = $grantRoleColors[$i % count($grantRoleColors)];
+            $pct = round($gr['cnt'] / $totalGrants * 100);
+        ?>
+        <div style="margin-bottom:.75rem;cursor:pointer" onclick="drillDown('grantrole', '<?= addslashes($gr['role']) ?>')" title="Click to view grants">
+            <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px">
+                <div style="display:flex;align-items:center;gap:7px">
+                    <div style="width:10px;height:10px;border-radius:50%;background:<?= $col ?>;flex-shrink:0"></div>
+                    <span><?= htmlspecialchars($gr['role']) ?></span>
+                </div>
+                <span><strong><?= $gr['cnt'] ?></strong> <span style="color:var(--muted);font-size:11px">(<?= $pct ?>%)</span></span>
+            </div>
+            <div style="height:7px;background:var(--grey-mid);border-radius:4px;overflow:hidden">
+                <div style="width:<?= $pct ?>%;height:100%;border-radius:4px;background:<?= $col ?>"></div>
+            </div>
+        </div>
+        <?php endforeach; endif; ?>
+    </div>
+</div>
+
+<!-- Row 4: KPI Completion by Lecturer (TDPP-specific) -->
+<div class="card">
+    <div class="card-title"><i class="fas fa-ranking-star" style="color:#f59e0b"></i> KPI Completion by Lecturer</div>
+    <div style="overflow-x:auto">
+        <table class="arams-table" style="min-width:420px">
+            <thead><tr><th>Lecturer</th><th>Done / Total</th><th style="min-width:180px">Completion Rate</th></tr></thead>
+            <tbody>
+            <?php foreach ($kpiByLec as $k): $r = $k['total']>0 ? round($k['done']/$k['total']*100) : 0; ?>
+            <tr>
+                <td style="font-weight:600"><?= htmlspecialchars($k['full_name']) ?></td>
+                <td style="font-weight:700"><?= (int)$k['done'] ?> / <?= (int)$k['total'] ?></td>
+                <td>
+                    <div style="display:flex;align-items:center;gap:8px">
+                        <div style="flex:1;height:7px;background:var(--grey-mid);border-radius:4px;overflow:hidden">
+                            <div style="height:100%;width:<?= $r ?>%;border-radius:4px;background:linear-gradient(90deg,var(--blue),var(--teal))"></div>
+                        </div>
+                        <span style="font-size:12px;font-weight:600;min-width:32px"><?= $r ?>%</span>
+                    </div>
+                </td>
+            </tr>
+            <?php endforeach; ?>
+            <?php if (empty($kpiByLec)): ?>
+            <tr><td colspan="3" style="text-align:center;color:var(--muted);padding:1.5rem">No KPI tasks assigned yet.</td></tr>
+            <?php endif; ?>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    if (typeof renderDonut !== 'function') return;
+
+    renderDonut('quartileDonut', [
+        { label:'Q1',  value:<?= (int)($qMap['Q1']  ?? 0) ?>, color:'#0B3C5D' },
+        { label:'Q2',  value:<?= (int)($qMap['Q2']  ?? 0) ?>, color:'#1B998B' },
+        { label:'Q3',  value:<?= (int)($qMap['Q3']  ?? 0) ?>, color:'#3b82f6' },
+        { label:'Q4',  value:<?= (int)($qMap['Q4']  ?? 0) ?>, color:'#8b5cf6' },
+        { label:'N/A', value:<?= (int)($qMap['N/A'] ?? 0) ?>, color:'#e2e8f0' }
+    ]);
+
+    <?php if (!empty($pubTypes)): ?>
+    renderDonut('pubTypeDonut', [
+        <?php foreach ($pubTypes as $i => $pt): $col = $pubTypeColors[$i % count($pubTypeColors)]; ?>
+        { label: '<?= addslashes($pt['pub_type']) ?>', value: <?= (int)$pt['cnt'] ?>, color: '<?= $col ?>' },
+        <?php endforeach; ?>
+    ]);
+    <?php endif; ?>
+
+    <?php if (!empty($grantCats)): ?>
+    renderDonut('grantCatDonut', [
+        <?php foreach ($grantCats as $i => $gc): $col = $grantCatColors[$i % count($grantCatColors)]; ?>
+        { label: '<?= addslashes($gc['grant_category']) ?>', value: <?= (int)$gc['cnt'] ?>, color: '<?= $col ?>' },
+        <?php endforeach; ?>
+    ]);
+    <?php endif; ?>
+
+    <?php if (!empty($grantRoles)): ?>
+    renderDonut('grantRoleDonut', [
+        <?php foreach ($grantRoles as $i => $gr): $col = $grantRoleColors[$i % count($grantRoleColors)]; ?>
+        { label: '<?= addslashes($gr['role']) ?>', value: <?= (int)$gr['cnt'] ?>, color: '<?= $col ?>' },
+        <?php endforeach; ?>
+    ]);
+    <?php endif; ?>
+});
+</script>
+
+<!-- ── Drill-Down Detail Panel (auto-appears at bottom) ── -->
+<div class="card" id="detailPanel" style="display:none;margin-top:1rem;scroll-margin-top:20px">
+    <div class="card-title" style="justify-content:space-between">
+        <span><i class="fas fa-list" style="color:var(--teal)"></i> <span id="detailTitle">Records</span>
+            <span id="detailCount" style="font-size:12px;color:var(--muted);font-weight:400;margin-left:6px"></span>
+        </span>
+        <button class="btn btn-outline btn-sm" onclick="closeDrill()"><i class="fas fa-times"></i> Close</button>
+    </div>
+    <div class="table-wrap">
+        <table class="arams-table" id="detailTable">
+            <thead id="detailHead"></thead>
+            <tbody id="detailBody"></tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+function drillDown(type, value) {
+    var panel = document.getElementById('detailPanel');
+    var body  = document.getElementById('detailBody');
+    var head  = document.getElementById('detailHead');
+    document.getElementById('detailTitle').textContent = 'Loading...';
+    document.getElementById('detailCount').textContent = '';
+    body.innerHTML = '<tr><td style="padding:1.5rem;text-align:center;color:var(--muted)">Loading records...</td></tr>';
+    panel.style.display = 'block';
+    panel.scrollIntoView({ behavior:'smooth', block:'start' });
+
+    fetch('/arams/api/analytics_detail.php?type=' + encodeURIComponent(type) + '&value=' + encodeURIComponent(value))
+        .then(r => r.json())
+        .then(res => {
+            if (!res.success) { body.innerHTML = '<tr><td style="padding:1rem;color:var(--muted)">' + (res.message||'No data') + '</td></tr>'; return; }
+            document.getElementById('detailTitle').textContent = res.title;
+            document.getElementById('detailCount').textContent = '(' + res.count + ' record' + (res.count!=1?'s':'') + ')';
+
+            if (res.count === 0) {
+                head.innerHTML = '';
+                body.innerHTML = '<tr><td style="padding:1.5rem;text-align:center;color:var(--muted)">No records found for this selection.</td></tr>';
+                return;
+            }
+
+            if (res.kind === 'publication') {
+                head.innerHTML = '<tr><th>Title</th><th>Authors</th><th>Journal</th><th>Year</th><th>Quartile</th><th>Indexing</th><th>Status</th></tr>';
+                body.innerHTML = res.rows.map(function(r){
+                    return '<tr>' +
+                        '<td style="font-weight:600;font-size:12px;max-width:260px">' + esc(r.title) + '</td>' +
+                        '<td style="font-size:11px;color:var(--muted);max-width:180px">' + esc(r.authors) + '</td>' +
+                        '<td style="font-size:11px">' + esc(r.journal_name) + '</td>' +
+                        '<td>' + esc(r.pub_year) + '</td>' +
+                        '<td><span class="badge badge-blue" style="font-size:10px">' + esc(r.quartile) + '</span></td>' +
+                        '<td style="font-size:11px">' + esc(r.indexing_type) + '</td>' +
+                        '<td><span class="badge badge-green" style="font-size:10px">' + esc(r.status) + '</span></td>' +
+                        '</tr>';
+                }).join('');
+            } else {
+                head.innerHTML = '<tr><th>Grant Title</th><th>Code</th><th>Funder</th><th>Category</th><th>Level</th><th>Role</th><th>Amount</th><th>Status</th></tr>';
+                body.innerHTML = res.rows.map(function(r){
+                    return '<tr>' +
+                        '<td style="font-weight:600;font-size:12px;max-width:240px">' + esc(r.grant_title) + '</td>' +
+                        '<td style="font-size:11px">' + esc(r.grant_code) + '</td>' +
+                        '<td style="font-size:11px">' + esc(r.funder) + '</td>' +
+                        '<td style="font-size:11px">' + esc(r.grant_category) + '</td>' +
+                        '<td><span class="badge badge-grey" style="font-size:10px">' + esc(r.grant_level) + '</span></td>' +
+                        '<td><span class="badge badge-blue" style="font-size:10px">' + esc(r.role) + '</span></td>' +
+                        '<td style="font-size:11px">RM ' + Number(r.amount||0).toLocaleString() + '</td>' +
+                        '<td><span class="badge badge-green" style="font-size:10px">' + esc(r.status) + '</span></td>' +
+                        '</tr>';
+                }).join('');
+            }
+        })
+        .catch(function(){ body.innerHTML = '<tr><td style="padding:1rem;color:#dc2626">Error loading records.</td></tr>'; });
+}
+function closeDrill() { document.getElementById('detailPanel').style.display = 'none'; }
+function esc(s) { if (s===null||s===undefined) return '—'; return String(s).replace(/[&<>"]/g, function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+
+// Make donut segments clickable — attach after donuts render
+setTimeout(function() {
+    attachDonutClicks('quartileDonut', 'quartile');
+    attachDonutClicks('pubTypeDonut', 'pubtype');
+    attachDonutClicks('grantCatDonut', 'grantcat');
+    attachDonutClicks('grantRoleDonut', 'grantrole');
+}, 600);
+
+function attachDonutClicks(donutId, filterType) {
+    var container = document.getElementById(donutId);
+    if (!container) return;
+    // Make legend rows clickable (renderDonut usually outputs label+value rows)
+    container.querySelectorAll('*').forEach(function(el){
+        var txt = (el.textContent||'').trim();
+        // Only leaf-ish elements with a short label
+        if (el.children.length === 0 && txt.length > 0 && txt.length < 30) {
+            el.style.cursor = 'pointer';
+            el.addEventListener('click', function(){
+                // extract label (strip numbers)
+                var label = txt.replace(/[0-9]+$/,'').trim();
+                if (label) drillDown(filterType, label);
+            });
+        }
+    });
+    // Also make SVG paths clickable if present
+    container.querySelectorAll('svg path, svg circle').forEach(function(p){
+        p.style.cursor = 'pointer';
+    });
+}
+</script>
+
+<?php require_once __DIR__ . '/../../includes/footer.php'; ?>
