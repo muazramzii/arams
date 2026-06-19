@@ -15,12 +15,20 @@ $type      = $_POST['type'] ?? ''; // publication|grant|hindex|ip|income
 if (!$lecId || !$type) jsonResponse(false, 'Missing required fields.');
 
 $db = getDB();
+
+// Snapshot the lecturer's CURRENT faculty so this record stays credited to it
+// even if the lecturer transfers faculty later (historical accuracy).
+$fstmt = $db->prepare("SELECT faculty_id FROM tbl_lecturer WHERE lecturer_id = ?");
+$fstmt->execute([$lecId]);
+$snapFaculty = $fstmt->fetchColumn();
+$snapFaculty = ($snapFaculty !== false) ? (int)$snapFaculty : null;
+
 $db->beginTransaction();
 try {
-    // 1. Insert parent Research_Data row
-    $db->prepare("INSERT INTO tbl_research_data (submission_date, status, lecturer_id)
-                  VALUES (CURDATE(), 'Pending', ?)")
-       ->execute([$lecId]);
+    // 1. Insert parent Research_Data row (with faculty snapshot)
+    $db->prepare("INSERT INTO tbl_research_data (submission_date, status, lecturer_id, faculty_id)
+                  VALUES (CURDATE(), 'Pending', ?, ?)")
+       ->execute([$lecId, $snapFaculty]);
     $dataId = (int)$db->lastInsertId();
 
     // 2. Insert specific record (shared helper)

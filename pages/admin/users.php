@@ -129,6 +129,13 @@ $researchGroups = $db->query(
                         <button class="btn btn-success btn-sm"
                                 onclick="toggleUserStatus(<?= $u['user_id'] ?>,1)">Activate</button>
                         <?php endif; ?>
+                        <?php if ($u['role'] === 'Lecturer' && !empty($u['lecturer_id'])): ?>
+                        <button class="btn btn-outline btn-sm"
+                                onclick="openTransferModal(<?= (int)$u['lecturer_id'] ?>,
+                                    '<?= htmlspecialchars(addslashes($u['full_name']??'')) ?>',
+                                    '<?= htmlspecialchars(addslashes($u['faculty_code']??'')) ?>')">
+                                <i class="fas fa-exchange-alt" style="font-size:10px;margin-right:3px"></i>Transfer</button>
+                        <?php endif; ?>
                     </div>
                     <?php endif; ?>
                 </td>
@@ -443,6 +450,89 @@ function toggleUserStatus(userId, newStatus) {
                 if (res.success) { showToast('User updated.','success'); setTimeout(()=>location.reload(),1000); }
                 else showToast(res.message,'error');
             });
+        }
+    });
+}
+
+// ── Transfer Faculty (history-preserving) ────────────────────
+const ARAMS_FACULTIES = [
+<?php foreach ($faculties as $f): ?>
+    {id: <?= (int)$f['faculty_id'] ?>, code: "<?= htmlspecialchars(addslashes($f['faculty_code'])) ?>", name: "<?= htmlspecialchars(addslashes($f['faculty_name'])) ?>"},
+<?php endforeach; ?>
+];
+
+function openTransferModal(lecturerId, name, currentFac) {
+    const opts = ARAMS_FACULTIES.map(f =>
+        `<option value="${f.id}">${escapeHtml(f.code)} — ${escapeHtml(f.name)}</option>`
+    ).join('');
+    openModal(`
+        <div class="modal-header">
+            <h3 class="modal-title">Transfer Faculty</h3>
+            <button class="modal-close" onclick="closeModal()">×</button>
+        </div>
+        <div class="form-group">
+            <label class="form-label">Lecturer</label>
+            <input class="form-control" id="transferLecName" value="${escapeHtml(name)}" readonly
+                   style="background:var(--grey);cursor:not-allowed">
+        </div>
+        <div class="form-group">
+            <label class="form-label">Current Faculty</label>
+            <input class="form-control" id="transferCurFac" value="${escapeHtml(currentFac)}" readonly
+                   style="background:var(--grey);cursor:not-allowed">
+        </div>
+        <div class="form-group">
+            <label class="form-label">Transfer To</label>
+            <select class="form-control" id="transferToFaculty">${opts}</select>
+        </div>
+        <div class="form-group">
+            <label class="form-label">Remarks <span style="font-size:11px;color:var(--muted);font-weight:400">— optional</span></label>
+            <input class="form-control" id="transferRemarks" placeholder="e.g. Restructuring 2026">
+        </div>
+        <div style="font-size:12px;color:var(--muted);background:var(--grey);padding:10px;border-radius:8px;margin-bottom:10px">
+            <i class="fas fa-info-circle"></i> Past records stay credited to the original faculty.
+            Only new records will use the new faculty.
+        </div>
+        <button class="btn btn-primary btn-full" onclick="submitTransfer(${lecturerId})">
+            <i class="fas fa-exchange-alt"></i> Confirm Transfer
+        </button>`);
+}
+
+function submitTransfer(lecturerId) {
+    const sel     = document.getElementById('transferToFaculty');
+    const toFac   = parseInt(sel.value, 10);
+    const toText  = sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].text : '';
+    const curFac  = (document.getElementById('transferCurFac')  || {}).value || '';
+    const lecName = (document.getElementById('transferLecName') || {}).value || '';
+    const remarks = document.getElementById('transferRemarks').value.trim();
+
+    // Second confirmation — review the details before committing
+    const summary =
+        '<strong>Please review before confirming:</strong><br><br>' +
+        '<b>Lecturer:</b> ' + escapeHtml(lecName) + '<br>' +
+        '<b>From:</b> '     + escapeHtml(curFac)  + '<br>' +
+        '<b>To:</b> '       + escapeHtml(toText)  + '<br>' +
+        '<b>Remarks:</b> '  + (remarks ? escapeHtml(remarks) : '-') + '<br><br>' +
+        '<span style="color:#b45309">Past records stay credited to the original faculty. ' +
+        'This action is logged in transfer history.</span>';
+
+    confirmDialog({
+        title: 'Confirm Faculty Transfer',
+        message: summary,
+        confirmText: 'Yes, Transfer',
+        cancelText: 'Go Back',
+        danger: true,
+        onConfirm: function(){
+            fetch('/arams/api/transfer_faculty.php', {
+                method:'POST',
+                headers:{'Content-Type':'application/json'},
+                body: JSON.stringify({lecturer_id: lecturerId, to_faculty_id: toFac, remarks: remarks})
+            })
+            .then(r => r.json())
+            .then(res => {
+                if (res.success) { showToast(res.message,'success'); setTimeout(()=>location.reload(),1300); }
+                else showToast(res.message,'error');
+            })
+            .catch(() => showToast('Network error.','error'));
         }
     });
 }

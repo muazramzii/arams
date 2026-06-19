@@ -56,13 +56,22 @@ if ($isAdmin) {
          WHERE rd.status='Approved' AND rd.is_deleted=0"
     )->fetch();
 
+    // Faculty Performance — aggregated by each record's SNAPSHOT faculty
+    // (rd.faculty_id), so output stays credited to the faculty that produced
+    // it even after a lecturer transfers faculty. (Faculty Transfer feature)
     $facPerf = $db->query(
-        "SELECT f.faculty_code, SUM(k.total_publications) AS pubs,
-                SUM(k.total_grants) AS grants, AVG(k.current_hindex) AS hindex
-         FROM vw_lecturer_kpi k
-         JOIN tbl_lecturer l ON l.lecturer_id=k.lecturer_id
-         JOIN tbl_faculty f ON f.faculty_id=l.faculty_id
-         GROUP BY f.faculty_id ORDER BY pubs DESC LIMIT 8"
+        "SELECT f.faculty_code,
+                COUNT(DISTINCT p.publication_id) AS pubs,
+                COUNT(DISTINCT g.grant_id)       AS grants,
+                AVG(NULLIF(h.hindex_value,0))    AS hindex
+         FROM tbl_research_data rd
+         JOIN tbl_faculty f        ON f.faculty_id = rd.faculty_id
+         LEFT JOIN tbl_publication p ON p.data_id = rd.data_id
+         LEFT JOIN tbl_grant       g ON g.data_id = rd.data_id
+         LEFT JOIN tbl_hindex      h ON h.data_id = rd.data_id
+         WHERE rd.status='Approved' AND rd.is_deleted=0
+         GROUP BY rd.faculty_id, f.faculty_code
+         ORDER BY pubs DESC LIMIT 8"
     )->fetchAll();
 
     // H-Index data (institutional)
@@ -340,7 +349,7 @@ $quartileColors = ['#1d4ed8','#3b82f6','#60a5fa','#93c5fd','#cbd5e1'];
 
 <!-- Official letterhead (export/print only) -->
 <div class="rpt-letterhead">
-    <img src="/arams/assets/images/uthm_logo.png" class="lh-logo" alt="UTHM">
+    <img src="/assets/images/uthm_logo.png" class="lh-logo" alt="UTHM">
     <div class="lh-titles">
         <div class="lh-uni">UNIVERSITI TUN HUSSEIN ONN MALAYSIA</div>
         <div class="lh-sub">Academic Research Analytics and Monitoring System (ARAMS)</div>
@@ -921,7 +930,7 @@ function drillDown(type, value) {
 
     // No faculty_id yet → API decides: Admin gets a faculty summary,
     // TDPP/Lecturer get records directly.
-    fetch('/arams/api/analytics_detail.php?type=' + encodeURIComponent(type) + '&value=' + encodeURIComponent(value))
+    fetch('/api/analytics_detail.php?type=' + encodeURIComponent(type) + '&value=' + encodeURIComponent(value))
         .then(r => r.json())
         .then(res => {
             if (!res.success) { showDrillError(res.message); return; }
@@ -972,7 +981,7 @@ function drillFaculty(facId, facName) {
     document.getElementById('detailCount').textContent = '';
     body.innerHTML = '<tr><td style="padding:1.5rem;text-align:center;color:var(--muted)">Loading records...</td></tr>';
 
-    fetch('/arams/api/analytics_detail.php?type=' + encodeURIComponent(drillState.type) +
+    fetch('/api/analytics_detail.php?type=' + encodeURIComponent(drillState.type) +
           '&value=' + encodeURIComponent(drillState.value) +
           '&faculty_id=' + encodeURIComponent(facId))
         .then(r => r.json())

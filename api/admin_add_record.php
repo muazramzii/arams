@@ -31,13 +31,19 @@ $adm = $db->prepare("SELECT admin_id FROM tbl_admin WHERE user_id = ?");
 $adm->execute([$uid]);
 $adminId = (int)($adm->fetchColumn() ?: 0);
 
+// Snapshot the lecturer's CURRENT faculty (historical accuracy on transfer)
+$fstmt = $db->prepare("SELECT faculty_id FROM tbl_lecturer WHERE lecturer_id = ?");
+$fstmt->execute([$lecId]);
+$snapFaculty = $fstmt->fetchColumn();
+$snapFaculty = ($snapFaculty !== false) ? (int)$snapFaculty : null;
+
 $db->beginTransaction();
 try {
-    // 1. Parent row — auto-approved because an admin entered it
+    // 1. Parent row — auto-approved because an admin entered it (with faculty snapshot)
     $db->prepare(
-        "INSERT INTO tbl_research_data (submission_date, status, validated_at, lecturer_id, admin_id)
-         VALUES (CURDATE(), 'Approved', NOW(), ?, ?)"
-    )->execute([$lecId, $adminId ?: null]);
+        "INSERT INTO tbl_research_data (submission_date, status, validated_at, lecturer_id, faculty_id, admin_id)
+         VALUES (CURDATE(), 'Approved', NOW(), ?, ?, ?)"
+    )->execute([$lecId, $snapFaculty, $adminId ?: null]);
     $dataId = (int)$db->lastInsertId();
 
     // 2. Type-specific child row (shared helper)

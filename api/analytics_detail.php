@@ -80,8 +80,7 @@ if ($wantFacultySummary) {
     $sql = "SELECT f.faculty_id, f.faculty_code, f.faculty_name, COUNT(*) AS cnt
             FROM {$tbl} {$alias}
             JOIN tbl_research_data rd ON {$alias}.data_id = rd.data_id
-            JOIN tbl_lecturer l       ON l.lecturer_id   = rd.lecturer_id
-            JOIN tbl_faculty f        ON f.faculty_id    = l.faculty_id
+            JOIN tbl_faculty f        ON f.faculty_id    = rd.faculty_id
             WHERE rd.status='Approved' AND rd.is_deleted=0 AND {$filterClause}
             GROUP BY f.faculty_id, f.faculty_code, f.faculty_name
             ORDER BY cnt DESC, f.faculty_name";
@@ -115,10 +114,10 @@ if ($lecId > 0) {
     $scopeSql = " AND rd.lecturer_id = ?";
     $scopeParams = [$lecId];
 } elseif ($facId > 0) {
-    $scopeSql = " AND l.faculty_id = ?";
+    $scopeSql = " AND rd.faculty_id = ?";
     $scopeParams = [$facId];
 } elseif ($drillFac > 0) {
-    $scopeSql = " AND l.faculty_id = ?";
+    $scopeSql = " AND rd.faculty_id = ?";
     $scopeParams = [$drillFac];
 }
 
