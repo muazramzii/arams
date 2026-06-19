@@ -30,9 +30,12 @@ $status  = $action === 'approve' ? 'Approved' : 'Rejected';
 
 $db = getDB();
 
-// Get the submission + lecturer info
+// Get the submission + lecturer info.
+// faculty_id = the record's SNAPSHOT faculty (rd.faculty_id), so the TDPP of the
+// faculty that the record was created under validates it — even if the lecturer
+// has since transferred to another faculty.
 $st = $db->prepare(
-    "SELECT rd.lecturer_id, l.user_id AS lec_user_id, l.faculty_id,
+    "SELECT rd.lecturer_id, l.user_id AS lec_user_id, rd.faculty_id,
             l.full_name AS lec_name, u.email AS lec_email
      FROM tbl_research_data rd
      JOIN tbl_lecturer l ON l.lecturer_id = rd.lecturer_id

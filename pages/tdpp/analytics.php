@@ -15,22 +15,30 @@ $tdpp->execute([$_SESSION['user_id']]);
 $tdpp  = $tdpp->fetch();
 $facId = $tdpp['faculty_id'];
 
-// ── KPI totals (faculty-scoped via vw_lecturer_kpi join) ──
+// ── KPI totals (faculty research OUTPUT, by record snapshot faculty) ──
 $kpiRow = $db->prepare(
-    "SELECT SUM(k.total_publications) AS pubs, SUM(k.total_grants) AS grants,
-            AVG(k.current_hindex) AS hindex, SUM(k.total_citations) AS citations
-     FROM vw_lecturer_kpi k
-     JOIN tbl_lecturer l ON l.lecturer_id = k.lecturer_id
-     WHERE l.faculty_id = ?"
+    "SELECT
+        (SELECT COUNT(*) FROM tbl_publication p
+         JOIN tbl_research_data rd ON p.data_id=rd.data_id
+         WHERE rd.status='Approved' AND rd.is_deleted=0 AND rd.faculty_id=?) AS pubs,
+        (SELECT COUNT(*) FROM tbl_grant g
+         JOIN tbl_research_data rd ON g.data_id=rd.data_id
+         WHERE rd.status='Approved' AND rd.is_deleted=0 AND rd.faculty_id=?) AS grants,
+        (SELECT AVG(NULLIF(h.hindex_value,0)) FROM tbl_hindex h
+         JOIN tbl_research_data rd ON h.data_id=rd.data_id
+         WHERE rd.status='Approved' AND rd.is_deleted=0 AND rd.faculty_id=?) AS hindex,
+        (SELECT SUM(h.citation_count) FROM tbl_hindex h
+         JOIN tbl_research_data rd ON h.data_id=rd.data_id
+         WHERE rd.status='Approved' AND rd.is_deleted=0 AND rd.faculty_id=?) AS citations"
 );
-$kpiRow->execute([$facId]); $kpiRow = $kpiRow->fetch();
+$kpiRow->execute([$facId, $facId, $facId, $facId]); $kpiRow = $kpiRow->fetch();
 
 $pubTrend = $db->prepare(
     "SELECT p.pub_year AS yr, COUNT(*) AS cnt
      FROM tbl_publication p
      JOIN tbl_research_data rd ON p.data_id=rd.data_id
      JOIN tbl_lecturer l ON l.lecturer_id=rd.lecturer_id
-     WHERE rd.status='Approved' AND rd.is_deleted=0 AND l.faculty_id=? AND p.pub_year >= YEAR(NOW())-5
+     WHERE rd.status='Approved' AND rd.is_deleted=0 AND rd.faculty_id=? AND p.pub_year >= YEAR(NOW())-5
      GROUP BY p.pub_year ORDER BY p.pub_year"
 );
 $pubTrend->execute([$facId]); $pubTrend = $pubTrend->fetchAll();
@@ -39,7 +47,7 @@ $quartileDist = $db->prepare(
     "SELECT quartile, COUNT(*) AS cnt FROM tbl_publication p
      JOIN tbl_research_data rd ON p.data_id=rd.data_id
      JOIN tbl_lecturer l ON l.lecturer_id=rd.lecturer_id
-     WHERE rd.status='Approved' AND rd.is_deleted=0 AND l.faculty_id=? GROUP BY quartile"
+     WHERE rd.status='Approved' AND rd.is_deleted=0 AND rd.faculty_id=? GROUP BY quartile"
 );
 $quartileDist->execute([$facId]); $quartileDist = $quartileDist->fetchAll();
 
@@ -47,7 +55,7 @@ $pubTypes = $db->prepare(
     "SELECT pub_type, COUNT(*) AS cnt FROM tbl_publication p
      JOIN tbl_research_data rd ON p.data_id=rd.data_id
      JOIN tbl_lecturer l ON l.lecturer_id=rd.lecturer_id
-     WHERE rd.status='Approved' AND rd.is_deleted=0 AND l.faculty_id=? GROUP BY pub_type ORDER BY cnt DESC"
+     WHERE rd.status='Approved' AND rd.is_deleted=0 AND rd.faculty_id=? GROUP BY pub_type ORDER BY cnt DESC"
 );
 $pubTypes->execute([$facId]); $pubTypes = $pubTypes->fetchAll();
 
@@ -55,7 +63,7 @@ $grantCats = $db->prepare(
     "SELECT grant_category, COUNT(*) AS cnt FROM tbl_grant g
      JOIN tbl_research_data rd ON g.data_id=rd.data_id
      JOIN tbl_lecturer l ON l.lecturer_id=rd.lecturer_id
-     WHERE rd.status='Approved' AND rd.is_deleted=0 AND l.faculty_id=? GROUP BY grant_category ORDER BY cnt DESC"
+     WHERE rd.status='Approved' AND rd.is_deleted=0 AND rd.faculty_id=? GROUP BY grant_category ORDER BY cnt DESC"
 );
 $grantCats->execute([$facId]); $grantCats = $grantCats->fetchAll();
 
@@ -63,7 +71,7 @@ $grantRoles = $db->prepare(
     "SELECT role, COUNT(*) AS cnt FROM tbl_grant g
      JOIN tbl_research_data rd ON g.data_id=rd.data_id
      JOIN tbl_lecturer l ON l.lecturer_id=rd.lecturer_id
-     WHERE rd.status='Approved' AND rd.is_deleted=0 AND l.faculty_id=? GROUP BY role ORDER BY cnt DESC"
+     WHERE rd.status='Approved' AND rd.is_deleted=0 AND rd.faculty_id=? GROUP BY role ORDER BY cnt DESC"
 );
 $grantRoles->execute([$facId]); $grantRoles = $grantRoles->fetchAll();
 
@@ -74,7 +82,7 @@ $grantStatus = $db->prepare(
      FROM tbl_grant g
      JOIN tbl_research_data rd ON g.data_id=rd.data_id
      JOIN tbl_lecturer l ON l.lecturer_id=rd.lecturer_id
-     WHERE rd.status='Approved' AND rd.is_deleted=0 AND l.faculty_id=?"
+     WHERE rd.status='Approved' AND rd.is_deleted=0 AND rd.faculty_id=?"
 );
 $grantStatus->execute([$facId]); $grantStatus = $grantStatus->fetch();
 
