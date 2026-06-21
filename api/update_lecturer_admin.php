@@ -42,16 +42,23 @@ try {
         $rgc = trim($body['research_group_category'] ?? '');
         $sr  = trim($body['status_researcher'] ?? '');
         $mp  = !empty($body['managerial_position']) ? 1 : 0;
+        $dept = trim($body['department'] ?? '');
+        $grade= trim($body['grade'] ?? '');
+        $pos  = trim($body['position'] ?? '');
+        $spec = trim($body['specialisation'] ?? '');
 
         $st = $db->prepare(
             "UPDATE tbl_lecturer
-             SET research_centre=?, research_group_category=?, status_researcher=?, managerial_position=?
+             SET research_centre=?, research_group_category=?, status_researcher=?, managerial_position=?,
+                 department=?, grade=?, position=?, specialisation=?
              WHERE lecturer_id=?"
         );
-        $st->execute([$rc ?: null, $rgc ?: null, $sr ?: null, $mp, $id]);
+        $st->execute([$rc ?: null, $rgc ?: null, $sr ?: null, $mp,
+                      $dept ?: null, $grade ?: null, $pos ?: null, $spec ?: null, $id]);
 
         audit($db, $uid, 'Edited Lecturer Profile', $id, 'Lecturer',
-              "admin_id=$adminId; centre=$rc; group=$rgc; status=$sr; managerial=$mp");
+              "admin_id=$adminId; centre=$rc; group=$rgc; status=$sr; managerial=$mp; "
+              . "dept=$dept; grade=$grade; position=$pos; spec=$spec");
 
         echo json_encode(['success'=>true]); exit;
     }

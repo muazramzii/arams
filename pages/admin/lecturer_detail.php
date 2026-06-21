@@ -306,6 +306,22 @@ body.edit-mode .editable-section{border-left:3px solid #ef9f27}
             <input type="checkbox" id="ef_mp" <?= !empty($lec['managerial_position']) ? 'checked' : '' ?>>
             Holds Managerial Position
         </label>
+        <label style="font-size:12px">Department
+            <input id="ef_dept" class="inline-input" style="width:100%"
+                   value="<?= htmlspecialchars($lec['department'] ?? '') ?>">
+        </label>
+        <label style="font-size:12px">Grade
+            <input id="ef_grade" class="inline-input" style="width:100%"
+                   value="<?= htmlspecialchars($lec['grade'] ?? '') ?>">
+        </label>
+        <label style="font-size:12px">Position
+            <input id="ef_pos" class="inline-input" style="width:100%"
+                   value="<?= htmlspecialchars($lec['position'] ?? '') ?>">
+        </label>
+        <label style="font-size:12px">Specialisation
+            <input id="ef_spec" class="inline-input" style="width:100%"
+                   value="<?= htmlspecialchars($lec['specialisation'] ?? '') ?>">
+        </label>
     </div>
     <div style="margin-top:1rem">
         <button class="save-pill" onclick="saveProfile()">Save Profile</button>
@@ -862,7 +878,11 @@ function saveProfile(){
         research_centre: document.getElementById('ef_rc').value,
         research_group_category: document.getElementById('ef_rgc').value,
         status_researcher: document.getElementById('ef_sr').value,
-        managerial_position: document.getElementById('ef_mp').checked
+        managerial_position: document.getElementById('ef_mp').checked,
+        department: document.getElementById('ef_dept').value,
+        grade: document.getElementById('ef_grade').value,
+        position: document.getElementById('ef_pos').value,
+        specialisation: document.getElementById('ef_spec').value
     }, 'tick_profile', document.querySelector('#profileEditPanel .save-pill'));
 }
 </script>
