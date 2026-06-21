@@ -31,7 +31,7 @@ if ((int)$rl->fetchColumn() >= 5) {
     header('Location: /arams/index.php?error=locked'); exit;
 }
 
-$sql = "SELECT u.user_id, u.email, u.password, u.role, u.is_active,
+$sql = "SELECT u.user_id, u.email, u.password, u.role, u.is_active, u.last_login,
                l.lecturer_id,
                l.full_name      AS lec_name,
                l.profile_photo,
@@ -52,11 +52,11 @@ if (!$user || !password_verify($password, $user['password'])) {
     header('Location: /arams/index.php?error=invalid'); exit;
 }
 if (!$user['is_active']) {
-    $db->prepare("INSERT INTO tbl_login_attempt (ip_address, email) VALUES (?, ?)")->execute([$ip, $email]);
+    // Correct credentials but account disabled — NOT a brute-force attempt, don't rate-limit
     header('Location: /arams/index.php?error=inactive'); exit;
 }
 if ($user['role'] !== $role) {
-    $db->prepare("INSERT INTO tbl_login_attempt (ip_address, email) VALUES (?, ?)")->execute([$ip, $email]);
+    // Correct credentials, wrong role selected — user error, don't rate-limit
     header('Location: /arams/index.php?error=invalid'); exit;
 }
 
@@ -83,6 +83,7 @@ $_SESSION['lecturer_id']   = $user['lecturer_id'];
 $_SESSION['admin_id']      = $user['admin_id'];
 $_SESSION['faculty']       = $user['faculty_name'] ?? '';
 $_SESSION['profile_photo'] = $user['profile_photo'] ?? '';
+$_SESSION['first_login']   = empty($user['last_login']);  // never logged in before
 
 switch ($user['role']) {
     case 'Admin':

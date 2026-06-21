@@ -38,7 +38,9 @@ $error   = $_GET['error']  ?? '';
 <?php if ($success): ?>
 <div class="alert alert-success"><i class="fas fa-check-circle"></i> Profile updated successfully.</div>
 <?php endif; ?>
-<?php if ($error === 'pwshort'): ?>
+<?php if ($error === 'pwcurrent'): ?>
+<div class="alert alert-danger"><i class="fas fa-exclamation-circle"></i> Current password is incorrect. Please enter your current / temporary password correctly.</div>
+<?php elseif ($error === 'pwshort'): ?>
 <div class="alert alert-danger"><i class="fas fa-exclamation-circle"></i> Password must be at least 8 characters.</div>
 <?php elseif ($error === 'pwmismatch'): ?>
 <div class="alert alert-danger"><i class="fas fa-exclamation-circle"></i> Passwords do not match. Please try again.</div>
@@ -248,7 +250,31 @@ $error   = $_GET['error']  ?? '';
         </div>
 
         <hr style="border:none;border-top:1px solid var(--border);margin:1.25rem 0">
-        <h4 style="font-size:14px;margin-bottom:1rem;color:var(--muted)">Change Password</h4>
+        <h4 id="password" style="font-size:14px;margin-bottom:1rem;color:var(--muted)">Change Password</h4>
+
+        <div class="form-row">
+            <div class="form-group">
+                <label class="form-label">Current Password</label>
+                <div style="position:relative">
+                    <input class="form-control" type="password" id="profilePw0"
+                           name="current_password" autocomplete="current-password"
+                           placeholder="Enter current / temporary password"
+                           style="padding-right:42px">
+                    <button type="button"
+                            onclick="toggleProfilePw('profilePw0','profilePwIcon0')"
+                            style="position:absolute;right:0;top:0;height:100%;width:40px;
+                                   background:none;border:none;cursor:pointer;color:#94a3b8;
+                                   display:flex;align-items:center;justify-content:center;
+                                   border-radius:0 8px 8px 0;transition:.15s"
+                            onmouseenter="this.style.color='#0B3C5D'"
+                            onmouseleave="this.style.color='#94a3b8'"
+                            title="Show/hide password">
+                        <i class="fas fa-eye" id="profilePwIcon0" style="font-size:14px"></i>
+                    </button>
+                </div>
+                <small style="color:var(--muted);font-size:11px">Required only if changing password</small>
+            </div>
+        </div>
 
         <div class="form-row">
             <div class="form-group">

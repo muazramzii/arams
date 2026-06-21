@@ -62,6 +62,35 @@ $iconMap = [
 ];
 ?>
 
+<?php if (!empty($_SESSION['first_login'])): unset($_SESSION['first_login']); ?>
+<div id="firstLoginPop" style="position:fixed;inset:0;z-index:9999;background:rgba(11,60,93,.45);
+     display:flex;align-items:center;justify-content:center;padding:20px"
+     onclick="if(event.target===this)this.remove()">
+  <div style="background:#fff;border-radius:16px;max-width:420px;width:100%;padding:28px;
+       box-shadow:0 20px 50px rgba(0,0,0,.25);text-align:center;position:relative">
+    <button onclick="document.getElementById('firstLoginPop').remove()"
+            style="position:absolute;top:12px;right:14px;background:none;border:none;
+                   font-size:22px;color:#94a3b8;cursor:pointer;line-height:1">&times;</button>
+    <div style="width:56px;height:56px;border-radius:50%;background:#e6f7f4;display:flex;
+         align-items:center;justify-content:center;margin:0 auto 16px">
+      <i class="fas fa-key" style="color:#14b8a6;font-size:22px"></i>
+    </div>
+    <h3 style="margin:0 0 8px;font-size:18px;color:#0B3C5D">Welcome to ARAMS!</h3>
+    <p style="margin:0 0 20px;font-size:14px;color:#64748b;line-height:1.5">
+      For your security, we recommend changing the temporary password your administrator
+      set for you. You can do this anytime from your profile.
+    </p>
+    <a href="/arams/pages/lecturer/profile.php#password"
+       style="display:inline-block;background:#0B3C5D;color:#fff;text-decoration:none;
+              padding:11px 22px;border-radius:9px;font-size:14px;font-weight:600;margin-bottom:10px">
+       Change Password Now</a><br>
+    <button onclick="document.getElementById('firstLoginPop').remove()"
+            style="background:none;border:none;color:#94a3b8;font-size:13px;cursor:pointer;
+                   text-decoration:underline">Maybe later</button>
+  </div>
+</div>
+<?php endif; ?>
+
 <!-- KPI Cards -->
 <div class="kpi-grid">
     <div class="kpi-card bg-blue">

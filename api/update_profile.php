@@ -106,6 +106,14 @@ $newPw  = trim($_POST['new_password']     ?? '');
 $confPw = trim($_POST['confirm_password'] ?? '');
 
 if ($newPw !== '') {
+    // Must verify the current (temporary) password first
+    $curPw = trim($_POST['current_password'] ?? '');
+    $cur = $db->prepare("SELECT password FROM tbl_user WHERE user_id = ?");
+    $cur->execute([$userId]);
+    $hash = $cur->fetchColumn();
+    if ($curPw === '' || !$hash || !password_verify($curPw, $hash)) {
+        header('Location: /arams/pages/lecturer/profile.php?error=pwcurrent'); exit;
+    }
     if (strlen($newPw) < 8) {
         header('Location: /arams/pages/lecturer/profile.php?error=pwshort'); exit;
     }
