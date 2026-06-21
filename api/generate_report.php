@@ -28,6 +28,7 @@ $db      = getDB();
 // ── Build WHERE clauses ───────────────────────────────────
 $yearWhere    = $year !== 'all'      ? " AND p.pub_year = " . (int)$year : '';
 $facWhere     = $facultyId !== 'all' ? " AND l.faculty_id = " . (int)$facultyId : '';
+$facWhereRd   = $facultyId !== 'all' ? " AND rd.faculty_id = " . (int)$facultyId : '';  // by record snapshot faculty
 $yearWhereG   = $year !== 'all'
     ? " AND (g.start_date IS NULL OR YEAR(g.start_date) <= " . (int)$year . ")"
     . " AND (g.end_date   IS NULL OR YEAR(g.end_date)   >= " . (int)$year . ")"
@@ -49,8 +50,8 @@ switch ($type) {
                   FROM tbl_publication p
                   JOIN tbl_research_data rd ON p.data_id = rd.data_id
                   JOIN tbl_lecturer l ON l.lecturer_id = rd.lecturer_id
-                  JOIN tbl_faculty  f ON f.faculty_id  = l.faculty_id
-                  WHERE rd.status = 'Approved' AND rd.is_deleted=0 $yearWhere $facWhere
+                  JOIN tbl_faculty  f ON f.faculty_id  = rd.faculty_id
+                  WHERE rd.status = 'Approved' AND rd.is_deleted=0 $yearWhere $facWhereRd
                   ORDER BY p.pub_year DESC, l.full_name";
         $st = $db->prepare($sql); $st->execute(); $data = $st->fetchAll();
         foreach ($data as $i => $r) {
@@ -69,8 +70,8 @@ switch ($type) {
                   FROM tbl_grant g
                   JOIN tbl_research_data rd ON g.data_id = rd.data_id
                   JOIN tbl_lecturer l ON l.lecturer_id = rd.lecturer_id
-                  JOIN tbl_faculty  f ON f.faculty_id  = l.faculty_id
-                  WHERE rd.status = 'Approved' AND rd.is_deleted=0 $yearWhereG $facWhere
+                  JOIN tbl_faculty  f ON f.faculty_id  = rd.faculty_id
+                  WHERE rd.status = 'Approved' AND rd.is_deleted=0 $yearWhereG $facWhereRd
                   ORDER BY g.start_date DESC";
         $st = $db->prepare($sql); $st->execute(); $data = $st->fetchAll();
         $today = date('Y-m-d');
@@ -91,8 +92,8 @@ switch ($type) {
                   FROM tbl_hindex h
                   JOIN tbl_research_data rd ON h.data_id = rd.data_id
                   JOIN tbl_lecturer l ON l.lecturer_id = rd.lecturer_id
-                  JOIN tbl_faculty  f ON f.faculty_id  = l.faculty_id
-                  WHERE rd.status = 'Approved' AND rd.is_deleted=0 $facWhere
+                  JOIN tbl_faculty  f ON f.faculty_id  = rd.faculty_id
+                  WHERE rd.status = 'Approved' AND rd.is_deleted=0 $facWhereRd
                   ORDER BY h.record_year DESC, l.full_name";
         $st = $db->prepare($sql); $st->execute(); $data = $st->fetchAll();
         foreach ($data as $i => $r) {
@@ -104,17 +105,25 @@ switch ($type) {
     case 'faculty':
         $title = 'Faculty Performance Report';
         $cols  = ['#','Faculty','Lecturers','Total Pubs','Q1 Pubs','Q2 Pubs','Total Grants','Avg H-Index','Total Income (RM)'];
+        // Aggregated by each record's SNAPSHOT faculty (rd.faculty_id) so output
+        // stays credited to the faculty that produced it after a transfer.
         $sql   = "SELECT f.faculty_code, f.faculty_name,
-                         COUNT(DISTINCT l.lecturer_id) AS lec_count,
-                         SUM(k.total_publications) AS pubs,
-                         SUM(k.q1_pubs) AS q1, SUM(k.q2_pubs) AS q2,
-                         SUM(k.total_grants) AS grants,
-                         AVG(k.current_hindex) AS hindex,
-                         SUM(k.total_income_rm) AS income
-                  FROM vw_lecturer_kpi k
-                  JOIN tbl_lecturer l ON l.lecturer_id = k.lecturer_id
-                  JOIN tbl_faculty  f ON f.faculty_id  = l.faculty_id
-                  GROUP BY f.faculty_id ORDER BY pubs DESC";
+                         (SELECT COUNT(*) FROM tbl_lecturer l2 WHERE l2.faculty_id = f.faculty_id) AS lec_count,
+                         COUNT(DISTINCT p.publication_id) AS pubs,
+                         COUNT(DISTINCT CASE WHEN p.quartile='Q1' THEN p.publication_id END) AS q1,
+                         COUNT(DISTINCT CASE WHEN p.quartile='Q2' THEN p.publication_id END) AS q2,
+                         COUNT(DISTINCT g.grant_id) AS grants,
+                         AVG(NULLIF(h.hindex_value,0)) AS hindex,
+                         SUM(inc.amount) AS income
+                  FROM tbl_research_data rd
+                  JOIN tbl_faculty f             ON f.faculty_id = rd.faculty_id
+                  LEFT JOIN tbl_publication p     ON p.data_id   = rd.data_id
+                  LEFT JOIN tbl_grant g           ON g.data_id   = rd.data_id
+                  LEFT JOIN tbl_hindex h          ON h.data_id   = rd.data_id
+                  LEFT JOIN tbl_research_income inc ON inc.data_id = rd.data_id
+                  WHERE rd.status='Approved' AND rd.is_deleted=0
+                  GROUP BY rd.faculty_id, f.faculty_code, f.faculty_name
+                  ORDER BY pubs DESC";
         $st = $db->prepare($sql); $st->execute(); $data = $st->fetchAll();
         foreach ($data as $i => $r) {
             $rows[] = [$i+1, $r['faculty_code'], $r['lec_count'],
