@@ -1,0 +1,7 @@
+# The code links to /arams/... because locally it runs in htdocs/arams.
+# On arams.site the project sits at the web root, so map /arams/... back to it.
+# Under htdocs/arams this rule never matches, so local behaviour is unchanged.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^arams(?:/(.*))?$ /$1 [L]
+</IfModule>
