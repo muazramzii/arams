@@ -6,6 +6,13 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth.php';
 requireLogin();
 
+// ── Role guard ────────────────────────────────────────────
+// Every page under pages/<area>/ is only for that area's role. Unknown
+// areas are refused, so a new folder must be added here on purpose.
+$areaRoles = ['admin' => 'Admin', 'tdpp' => 'TDPP', 'lecturer' => 'Lecturer'];
+$pageArea  = strtolower(basename(dirname($_SERVER['SCRIPT_FILENAME'])));
+requireRole($areaRoles[$pageArea] ?? 'none');
+
 $user        = currentUser();
 $unreadCount = getUnreadNotifCount($user['user_id']);
 $isAdmin     = ($user['role'] === 'Admin');
