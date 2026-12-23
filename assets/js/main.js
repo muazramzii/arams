@@ -91,6 +91,29 @@ function _runConfirm() {
     if (cb) cb();
 }
 
+// ── GLOBAL FORM CONFIRMATION ─────────────────────────────────
+// Any <form data-confirm="message"> asks for confirmation before submitting.
+// Optional: data-confirm-title, data-confirm-ok, data-confirm-danger.
+document.addEventListener('submit', function (e) {
+    const form = e.target;
+    if (!(form instanceof HTMLFormElement)) return;
+    if (!form.hasAttribute('data-confirm')) return;
+    if (form.dataset.confirmed === '1') { form.dataset.confirmed = ''; return; } // already confirmed
+    e.preventDefault();
+    confirmDialog({
+        title:       form.getAttribute('data-confirm-title') || 'Please confirm',
+        message:     form.getAttribute('data-confirm') || 'Submit this change?',
+        confirmText: form.getAttribute('data-confirm-ok') || 'Yes, continue',
+        cancelText:  'Cancel',
+        danger:      form.hasAttribute('data-confirm-danger'),
+        onConfirm:   function () {
+            form.dataset.confirmed = '1';
+            if (typeof form.requestSubmit === 'function') form.requestSubmit();
+            else form.submit();
+        }
+    });
+}, true);
+
 // Overlay click does NOT close the modal (prevents accidental data loss).
 // Modal closes only via the × button, a Cancel button, or the Esc key.
 document.addEventListener('keydown', function (e) {

@@ -776,18 +776,26 @@ function populateForm(rec, type){
 function submitEditRecord(btn, type, dataId){
     const form = document.getElementById('addForm');
     if (!form || !form.checkValidity()){ form && form.reportValidity(); return; }
-    const fd = new FormData(form);
-    fd.append('type', type);
-    fd.append('data_id', dataId);
-    btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
-    fetch('/arams/api/admin_update_record.php', { method:'POST', body: fd })
-        .then(r => r.json())
-        .then(res => {
-            showToast(res.message, res.success ? 'success' : 'error');
-            if (res.success){ closeModal(); setTimeout(()=>location.reload(), 1000); }
-        })
-        .catch(() => showToast('Network error.', 'error'))
-        .finally(() => { btn.disabled = false; btn.innerHTML = '<i class="fas fa-save"></i> Save Changes'; });
+    confirmDialog({
+        title: 'Save Record Changes',
+        message: 'Save these changes to the research record?',
+        confirmText: 'Yes, save',
+        cancelText: 'Cancel',
+        onConfirm: function(){
+            const fd = new FormData(form);
+            fd.append('type', type);
+            fd.append('data_id', dataId);
+            btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
+            fetch('/arams/api/admin_update_record.php', { method:'POST', body: fd })
+                .then(r => r.json())
+                .then(res => {
+                    showToast(res.message, res.success ? 'success' : 'error');
+                    if (res.success){ closeModal(); setTimeout(()=>location.reload(), 1000); }
+                })
+                .catch(() => showToast('Network error.', 'error'))
+                .finally(() => { btn.disabled = false; btn.innerHTML = '<i class="fas fa-save"></i> Save Changes'; });
+        }
+    });
 }
 
 // ── Admin: Soft-delete a research record ─────────────────────
@@ -860,7 +868,16 @@ function submitAdminRecord(btn){
 }
 const API = '/arams/api/update_lecturer_admin.php';
 
-async function post(payload, tickId, btn){
+function post(payload, tickId, btn){
+    confirmDialog({
+        title: 'Save Changes',
+        message: 'Save this change to the lecturer record?',
+        confirmText: 'Yes, save',
+        cancelText: 'Cancel',
+        onConfirm: function(){ _doPost(payload, tickId, btn); }
+    });
+}
+async function _doPost(payload, tickId, btn){
     const orig = btn ? btn.textContent : '';
     if(btn){ btn.disabled = true; btn.textContent = 'Saving…'; }
     try{
@@ -874,16 +891,24 @@ async function post(payload, tickId, btn){
     if(btn){ btn.disabled = false; btn.textContent = orig || 'Save'; }
 }
 function saveProfile(){
-    post({type:'profile', id:LEC_ID,
-        research_centre: document.getElementById('ef_rc').value,
-        research_group_category: document.getElementById('ef_rgc').value,
-        status_researcher: document.getElementById('ef_sr').value,
-        managerial_position: document.getElementById('ef_mp').checked,
-        department: document.getElementById('ef_dept').value,
-        grade: document.getElementById('ef_grade').value,
-        position: document.getElementById('ef_pos').value,
-        specialisation: document.getElementById('ef_spec').value
-    }, 'tick_profile', document.querySelector('#profileEditPanel .save-pill'));
+    confirmDialog({
+        title: 'Update Lecturer Profile',
+        message: 'Save these profile changes?',
+        confirmText: 'Yes, save',
+        cancelText: 'Cancel',
+        onConfirm: function(){
+            post({type:'profile', id:LEC_ID,
+                research_centre: document.getElementById('ef_rc').value,
+                research_group_category: document.getElementById('ef_rgc').value,
+                status_researcher: document.getElementById('ef_sr').value,
+                managerial_position: document.getElementById('ef_mp').checked,
+                department: document.getElementById('ef_dept').value,
+                grade: document.getElementById('ef_grade').value,
+                position: document.getElementById('ef_pos').value,
+                specialisation: document.getElementById('ef_spec').value
+            }, 'tick_profile', document.querySelector('#profileEditPanel .save-pill'));
+        }
+    });
 }
 </script>
 

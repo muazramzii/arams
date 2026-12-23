@@ -357,16 +357,24 @@ function submitCreate() {
         conf.focus(); return;
     }
     const btn = event.target;
-    btn.disabled = true;
-    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Creating...';
-    fetch('/arams/api/add_lecturer.php', { method:'POST', body: new FormData(form) })
-        .then(r => r.json())
-        .then(res => {
-            if (res.success) { showToast(res.message,'success'); closeModal(); setTimeout(()=>location.reload(),1200); }
-            else showToast(res.message,'error');
-        })
-        .catch(() => showToast('Network error.','error'))
-        .finally(() => { btn.disabled=false; btn.innerHTML='<i class="fas fa-user-plus"></i> Create Account'; });
+    confirmDialog({
+        title: 'Create Account',
+        message: 'Create this new user account with the details entered?',
+        confirmText: 'Yes, create',
+        cancelText: 'Cancel',
+        onConfirm: function () {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Creating...';
+            fetch('/arams/api/add_lecturer.php', { method:'POST', body: new FormData(form) })
+                .then(r => r.json())
+                .then(res => {
+                    if (res.success) { showToast(res.message,'success'); closeModal(); setTimeout(()=>location.reload(),1200); }
+                    else showToast(res.message,'error');
+                })
+                .catch(() => showToast('Network error.','error'))
+                .finally(() => { btn.disabled=false; btn.innerHTML='<i class="fas fa-user-plus"></i> Create Account'; });
+        }
+    });
 }
 
 function openEditUserModal(userId, name, email, isActive) {
@@ -421,16 +429,24 @@ function submitEdit() {
         conf.focus(); return;
     }
     const btn = event.target;
-    btn.disabled = true;
-    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
-    fetch('/arams/api/update_user.php', { method:'POST', body: new FormData(form) })
-        .then(r => r.json())
-        .then(res => {
-            if (res.success) { showToast(res.message,'success'); closeModal(); setTimeout(()=>location.reload(),1200); }
-            else showToast(res.message,'error');
-        })
-        .catch(() => showToast('Network error.','error'))
-        .finally(() => { btn.disabled=false; btn.innerHTML='<i class="fas fa-save"></i> Save Changes'; });
+    confirmDialog({
+        title: 'Save Changes',
+        message: 'Save these changes to the user account?',
+        confirmText: 'Yes, save',
+        cancelText: 'Cancel',
+        onConfirm: function () {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
+            fetch('/arams/api/update_user.php', { method:'POST', body: new FormData(form) })
+                .then(r => r.json())
+                .then(res => {
+                    if (res.success) { showToast(res.message,'success'); closeModal(); setTimeout(()=>location.reload(),1200); }
+                    else showToast(res.message,'error');
+                })
+                .catch(() => showToast('Network error.','error'))
+                .finally(() => { btn.disabled=false; btn.innerHTML='<i class="fas fa-save"></i> Save Changes'; });
+        }
+    });
 }
 
 function toggleUserStatus(userId, newStatus) {
