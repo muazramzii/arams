@@ -118,11 +118,6 @@ require_once __DIR__ . '/includes/csrf.php';
             <div class="login-footer" style="margin-top:1rem">
                 <a href="/arams/forgot_password.php">Forgot password?</a>
             </div>
-            <div class="login-footer" style="margin-top:6px;font-size:11px;opacity:.5">
-                test je dulu— Admin: admin.tncpi@uthm.edu.my / password<br>
-                Lecturer: rozlini@uthm.edu.my / password<br>
-                TDPP: tdpp@uthm.edu.my / password
-            </div>
         </div>
         <p class="login-copy">© <?= date('Y') ?> Universiti Tun Hussein Onn Malaysia</p>
     </div>

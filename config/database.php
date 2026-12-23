@@ -4,10 +4,23 @@
 //  Universiti Tun Hussein Onn Malaysia (UTHM)
 // ============================================================
 
-define('DB_HOST',     'localhost');
-define('DB_USER',     'root');
-define('DB_PASS',     '');           // Change in production
-define('DB_NAME',     'arams_uthm');
+// XAMPP defaults. The live server overrides them with a file that is never
+// committed, because this repo and the web root must not hold the password.
+$dbConfig = ['host' => 'localhost', 'user' => 'root', 'pass' => '', 'name' => 'arams_uthm'];
+foreach ([
+    dirname(__DIR__, 2) . '/arams-database.php',  // live: beside public_html, not inside it
+    __DIR__ . '/database.local.php',              // local override, git-ignored
+] as $dbConfigFile) {
+    if (@is_file($dbConfigFile)) {               // @: open_basedir may forbid the parent folder
+        $dbConfig = array_merge($dbConfig, require $dbConfigFile);
+        break;
+    }
+}
+
+define('DB_HOST',     $dbConfig['host']);
+define('DB_USER',     $dbConfig['user']);
+define('DB_PASS',     $dbConfig['pass']);
+define('DB_NAME',     $dbConfig['name']);
 define('DB_CHARSET',  'utf8mb4');
 
 function getDB(): PDO {
